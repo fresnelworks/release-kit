@@ -1,0 +1,232 @@
+name: FresnelWorks Reusable macOS Release
+
+on:
+  workflow_call:
+    inputs:
+      app_name:
+        required: true
+        type: string
+      bundle_id:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      build_number:
+        required: true
+        type: string
+      arch:
+        required: false
+        type: string
+        default: universal
+      min_system_version:
+        required: false
+        type: string
+        default: "14.0"
+      homepage_url:
+        required: true
+        type: string
+      cask_desc:
+        required: true
+        type: string
+      release_base_url:
+        required: true
+        type: string
+      release_notes_url:
+        required: true
+        type: string
+      appcast_json_url:
+        required: true
+        type: string
+      sparkle_feed_url:
+        required: true
+        type: string
+      sparkle_public_ed_key:
+        required: false
+        type: string
+        default: ""
+      test_command:
+        required: false
+        type: string
+        default: "swift test"
+      build_command:
+        required: true
+        type: string
+      app_bundle_path:
+        required: true
+        type: string
+      out_dir:
+        required: false
+        type: string
+        default: "build"
+      entitlements_path:
+        required: false
+        type: string
+        default: ""
+      draft:
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      APPLE_DEVELOPER_CERT_P12_BASE64:
+        required: false
+      APPLE_DEVELOPER_CERT_PASSWORD:
+        required: false
+      APPLE_CODESIGN_IDENTITY:
+        required: false
+      APPLE_NOTARY_APPLE_ID:
+        required: false
+      APPLE_NOTARY_TEAM_ID:
+        required: false
+      APPLE_NOTARY_APP_PASSWORD:
+        required: false
+      SPARKLE_PRIVATE_ED_KEY:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Sign, Notarize & Publish ${{ inputs.app_name }}
+    runs-on: macos-15
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@v4
+
+      - name: Checkout FresnelWorks release-kit
+        uses: actions/checkout@v4
+        with:
+          repository: fresnelworks/release-kit
+          path: .fresnelworks-release-kit
+
+      - name: Run verification tests
+        if: inputs.test_command != ''
+        run: ${{ inputs.test_command }}
+
+      - name: Configure ephemeral Developer ID Keychain & Notarytool
+        env:
+          APPLE_DEVELOPER_CERT_P12_BASE64: ${{ secrets.APPLE_DEVELOPER_CERT_P12_BASE64 }}
+          APPLE_DEVELOPER_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_CERT_PASSWORD }}
+          APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
+          APPLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_APPLE_ID }}
+          APPLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+          APPLE_NOTARY_APP_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
+        run: |
+          if [[ -n "$APPLE_DEVELOPER_CERT_P12_BASE64" && -n "$APPLE_DEVELOPER_CERT_PASSWORD" && -n "$APPLE_CODESIGN_IDENTITY" ]]; then
+            KEYCHAIN_PATH="${RUNNER_TEMP}/fresnelworks-build.keychain-db"
+            KEYCHAIN_PASS="$(openssl rand -hex 24)"
+            CERT_PATH="${RUNNER_TEMP}/developer-id.p12"
+
+            echo "$APPLE_DEVELOPER_CERT_P12_BASE64" | base64 --decode > "$CERT_PATH"
+            security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security import "$CERT_PATH" \
+              -P "$APPLE_DEVELOPER_CERT_PASSWORD" \
+              -A -t cert -f pkcs12 \
+              -k "$KEYCHAIN_PATH" \
+              -T /usr/bin/codesign \
+              -T /usr/bin/security
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+            security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+            security default-keychain -d user -s "$KEYCHAIN_PATH"
+            rm -f "$CERT_PATH"
+
+            {
+              echo "CODESIGN_IDENTITY=${APPLE_CODESIGN_IDENTITY}"
+              echo "FRESNEL_BUILD_KEYCHAIN=${KEYCHAIN_PATH}"
+            } >> "$GITHUB_ENV"
+
+            if [[ -n "$APPLE_NOTARY_APPLE_ID" && -n "$APPLE_NOTARY_TEAM_ID" && -n "$APPLE_NOTARY_APP_PASSWORD" ]]; then
+              xcrun notarytool store-credentials "fresnelworks-notary" \
+                --apple-id "$APPLE_NOTARY_APPLE_ID" \
+                --team-id "$APPLE_NOTARY_TEAM_ID" \
+                --password "$APPLE_NOTARY_APP_PASSWORD" \
+                --keychain "$KEYCHAIN_PATH"
+              {
+                echo "NOTARY_PROFILE=fresnelworks-notary"
+                echo "NOTARY_KEYCHAIN=${KEYCHAIN_PATH}"
+              } >> "$GITHUB_ENV"
+            fi
+          else
+            echo "::notice::Developer ID secrets absent; falling back to ad-hoc signing."
+            echo "CODESIGN_IDENTITY=-" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build application bundle
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          ARCH: ${{ inputs.arch }}
+          SPARKLE_FEED_URL: ${{ inputs.sparkle_feed_url }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ inputs.sparkle_public_ed_key }}
+        run: ${{ inputs.build_command }}
+
+      - name: Sign, notarize & package macOS release artifacts
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          BUNDLE_ID: ${{ inputs.bundle_id }}
+          APP_BUNDLE: ${{ inputs.app_bundle_path }}
+          OUT_DIR: ${{ inputs.out_dir }}
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          ARCH: ${{ inputs.arch }}
+          MIN_SYSTEM_VERSION: ${{ inputs.min_system_version }}
+          HOMEPAGE_URL: ${{ inputs.homepage_url }}
+          CASK_DESC: ${{ inputs.cask_desc }}
+          RELEASE_BASE_URL: ${{ inputs.release_base_url }}
+          RELEASE_NOTES_URL: ${{ inputs.release_notes_url }}
+          APPCAST_JSON_URL: ${{ inputs.appcast_json_url }}
+          SPARKLE_FEED_URL: ${{ inputs.sparkle_feed_url }}
+          SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
+          ENTITLEMENTS_PATH: ${{ inputs.entitlements_path }}
+        run: |
+          chmod +x .fresnelworks-release-kit/scripts/macos-sign-and-package.sh
+          .fresnelworks-release-kit/scripts/macos-sign-and-package.sh
+
+      - name: Clean up ephemeral keychain
+        if: always()
+        run: |
+          if [[ -n "${FRESNEL_BUILD_KEYCHAIN:-}" ]]; then
+            security delete-keychain "$FRESNEL_BUILD_KEYCHAIN" || true
+          fi
+          rm -f "${RUNNER_TEMP}/developer-id.p12"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app_name }}-${{ inputs.version }}
+          path: |
+            ${{ inputs.out_dir }}/${{ inputs.app_name }}-*.dmg
+            ${{ inputs.out_dir }}/${{ inputs.app_name }}-*.zip
+            ${{ inputs.out_dir }}/SHA256SUMS.txt
+            ${{ inputs.out_dir }}/appcast.json
+            ${{ inputs.out_dir }}/appcast.xml
+            ${{ inputs.out_dir }}/*.rb
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ inputs.version }}
+          APP_NAME: ${{ inputs.app_name }}
+          VERSION: ${{ inputs.version }}
+          OUT_DIR: ${{ inputs.out_dir }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          shopt -s nullglob
+          ASSETS=(
+            "${OUT_DIR}/${APP_NAME}"-*.dmg
+            "${OUT_DIR}/${APP_NAME}"-*.zip
+            "${OUT_DIR}/SHA256SUMS.txt"
+            "${OUT_DIR}/appcast.json"
+            "${OUT_DIR}/appcast.xml"
+            "${OUT_DIR}"/*.rb
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            ARGS=(release create "$TAG" "${ASSETS[@]}" --title "${APP_NAME} v${VERSION}" --generate-notes)
+            [[ "$DRAFT" == "true" ]] && ARGS+=(--draft)
+            gh "${ARGS[@]}"
+          fi
