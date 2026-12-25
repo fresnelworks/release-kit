@@ -92,7 +92,7 @@ SIGN_UPDATE_BIN=""
 find_sign_update() {
     SIGN_UPDATE_BIN=""
     local found=""
-    found="$(find "$SPARKLE_BIN_SEARCH_DIR" -maxdepth 6 -type f -name sign_update -perm -111 2>/dev/null | head -n 1 || true)"
+    found="$(find "$SPARKLE_BIN_SEARCH_DIR" -maxdepth 9 -type f -name sign_update -perm -111 -not -path "*/old_dsa_scripts/*" 2>/dev/null | head -n 1 || true)"
     if [[ -n "$found" ]]; then
         SIGN_UPDATE_BIN="$found"
     elif command -v sign_update >/dev/null 2>&1; then
