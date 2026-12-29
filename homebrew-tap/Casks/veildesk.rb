@@ -1,19 +1,20 @@
 cask "veildesk" do
-  version "0.1.0"
-  sha256 :no_check # Updated automatically by release-kit on tagged releases
+  version "1.0.0"
+  sha256 "8e7f4c65537dcddac6d6e2c276f0aef65fb6801ba9621b466f1d4b5523d0830e"
 
-  url "https://github.com/fresnelworks/VeilDesk/releases/download/v#{version}/VeilDesk-#{version}-arm64.dmg"
+  url "https://downloads.fresnelworks.com/veildesk/VeilDesk-#{version}-arm64.dmg"
   name "VeilDesk"
   desc "Zero-network reversible document, PDF & screenshot redaction workbench"
-  homepage "https://veildesk.app"
+  homepage "https://fresnelworks.com/veildesk"
 
   livecheck do
-    url "https://veildesk.app/appcast.json"
+    url "https://fresnelworks.com/veildesk/appcast.json"
     strategy :json do |json|
       json["version"]
     end
   end
 
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: ">= :sonoma"
 

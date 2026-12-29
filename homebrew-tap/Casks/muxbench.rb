@@ -1,19 +1,20 @@
 cask "muxbench" do
   version "0.6.0"
-  sha256 :no_check # Updated automatically by release-kit on tagged releases
+  sha256 "007888746c7c786776b41d67be4114541d7fc9a114460e27a1d16355dd108357"
 
-  url "https://releases.muxbench.app/v#{version}/MuxBench-#{version}-arm64.dmg"
+  url "https://downloads.fresnelworks.com/muxbench/MuxBench-#{version}-arm64.dmg"
   name "MuxBench"
   desc "Native macOS hardware telemetry workbench for UART, BLE, CAN/DBC, Modbus, and FFT"
-  homepage "https://muxbench.app"
+  homepage "https://fresnelworks.com/muxbench"
 
   livecheck do
-    url "https://muxbench.app/appcast.json"
+    url "https://fresnelworks.com/muxbench/appcast.json"
     strategy :json do |json|
       json["version"]
     end
   end
 
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: ">= :sonoma"
 
