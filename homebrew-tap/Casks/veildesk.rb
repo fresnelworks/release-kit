@@ -1,6 +1,6 @@
 cask "veildesk" do
-  version "1.0.0"
-  sha256 "8e7f4c65537dcddac6d6e2c276f0aef65fb6801ba9621b466f1d4b5523d0830e"
+  version "1.0.1"
+  sha256 "ec6a457680fdc832c0cb473eb583ecd94436d0d6381f8f4f56c1d15319a0da0f"
 
   url "https://downloads.fresnelworks.com/veildesk/VeilDesk-#{version}-arm64.dmg"
   name "VeilDesk"
