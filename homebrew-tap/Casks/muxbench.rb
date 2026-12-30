@@ -1,6 +1,6 @@
 cask "muxbench" do
   version "0.6.1"
-  sha256 "1e459d6699efad32148d8387c9c9fc9f74636669a17bcdd3e1b06649378f70e4"
+  sha256 "03020692a252bb668f271772a14ad49170f477693418fdcf8508b1d403110b5d"
 
   url "https://downloads.fresnelworks.com/muxbench/MuxBench-#{version}-arm64.dmg"
   name "MuxBench"

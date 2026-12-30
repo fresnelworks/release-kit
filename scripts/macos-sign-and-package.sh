@@ -205,6 +205,24 @@ create_dmg() {
     fi
 }
 
+verify_portable_dylibs() {
+    local bad=""
+    while IFS= read -r -d '' bin; do
+        local hits
+        hits="$(otool -L "$bin" 2>/dev/null | grep -E '^[[:space:]]+(/Users/|/opt/|/usr/local/|/tmp/)' | awk '{print $1}' || true)"
+        if [[ -n "$hits" ]]; then
+            bad+="${bin}:\n${hits}\n"
+        fi
+    done < <(find "$APP_BUNDLE/Contents/MacOS" -maxdepth 1 -type f -perm -111 -print0)
+
+    if [[ -n "$bad" ]]; then
+        echo "ERROR: [FresnelWorks] Non-portable local dylib dependency detected in ${APP_NAME}.app:" >&2
+        printf '%b' "$bad" >&2
+        exit 1
+    fi
+}
+
+verify_portable_dylibs
 sign_bundle_inside_out
 find_sign_update
 
