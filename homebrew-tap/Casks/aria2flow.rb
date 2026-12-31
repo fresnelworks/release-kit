@@ -1,6 +1,6 @@
 cask "aria2flow" do
-  version "1.0.1"
-  sha256 "e87906d7c714f49470ba67b1c24fc2fee52a8c48a508df74dfd242b6f730c214"
+  version "1.0.2"
+  sha256 "21d2bfa11813163a143b1045c2d8abf1baca9c30e9e72f1ec3b34ae23f3a868a"
 
   url "https://downloads.fresnelworks.com/aria2flow/Aria2Flow-#{version}-arm64.dmg"
   name "Aria2Flow"
